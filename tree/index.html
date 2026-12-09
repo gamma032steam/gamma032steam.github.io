@@ -55,12 +55,12 @@
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
-  <div class="max-w-[1640px] mx-auto px-4 py-4 space-y-3">
+  <div class="max-w-[1640px] mx-auto px-3 py-3 sm:px-4 sm:py-4 space-y-2.5 sm:space-y-3">
     <!-- Top Header & Controls -->
-    <header class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 sm:pb-3 border-b border-[var(--border)]">
       <div>
         <div id="header-kicker" class="text-xs font-medium uppercase tracking-wider text-[var(--muted-foreground)]"></div>
-        <h1 id="header-title" class="text-xl font-bold mt-0.5 text-[var(--foreground)]"></h1>
+        <h1 id="header-title" class="text-lg sm:text-xl font-bold mt-0.5 text-[var(--foreground)]"></h1>
       </div>
 
       <!-- Toolbar -->
@@ -73,7 +73,7 @@
     <!-- Main Layout: Unified Tree Canvas + Detail Panel -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       <section class="lg:col-span-7 xl:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden relative">
-        <div id="viewport" class="w-full h-[680px] relative overflow-hidden">
+        <div id="viewport" class="w-full h-[44vh] min-h-[290px] max-h-[390px] sm:h-[460px] sm:max-h-none lg:h-[680px] relative overflow-hidden">
           <div id="stage" class="absolute top-0 left-0 origin-top-left">
             <svg id="edges-svg" class="absolute top-0 left-0 pointer-events-none"></svg>
             <div id="nodes-layer" class="absolute top-0 left-0"></div>
@@ -81,7 +81,7 @@
         </div>
       </section>
 
-      <aside id="detail-panel" class="lg:col-span-5 xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 lg:sticky lg:top-4 max-h-[820px] overflow-y-auto">
+      <aside id="detail-panel" class="lg:col-span-5 xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 sm:p-4 space-y-3 lg:sticky lg:top-4 lg:max-h-[820px] lg:overflow-y-auto">
       </aside>
     </div>
   </div>
@@ -143,11 +143,11 @@
       document.getElementById("legend").innerHTML = IS_MATTHEW ? `
         <div class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-[var(--primary)]"></span><span>Matthew's direct line</span></div>
         <div class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-[var(--chart-1)]"></span><span>Active connection path to Matthew</span></div>
-        <span class="hidden sm:inline">• Drag to pan · Scroll to zoom · Click anyone to see sourced facts</span>
+        <span>• Drag to pan · Pinch or scroll to zoom · Tap anyone for sourced facts</span>
       ` : `
         <div class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-[var(--primary)]"></span><span>沧道 (Ting Wai) branch</span></div>
         <div class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-[var(--chart-1)]"></span><span>Active lineage path (Gen 19 → selected)</span></div>
-        <span class="hidden sm:inline">• Drag to pan · Scroll to zoom · Click anyone to inspect primary &amp; secondary sources</span>
+        <span>• Drag to pan · Pinch or scroll to zoom · Tap anyone to inspect sources</span>
       `;
     }
 
@@ -558,39 +558,118 @@
     }
 
     const vp = document.getElementById("viewport");
-    let dragging = false, startX = 0, startY = 0;
+    const activePointers = new Map();
+    let panStartX = 0, panStartY = 0, panOriginTx = 0, panOriginTy = 0;
+    let isPanning = false, didDrag = false;
+    let pinchStartDist = 0, pinchStartScale = 1, pinchStartMidX = 0, pinchStartMidY = 0;
+    let pinchOriginTx = 0, pinchOriginTy = 0;
+
+    function getPinchState() {
+      const pts = Array.from(activePointers.values());
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      const rect = vp.getBoundingClientRect();
+      return {
+        dist: Math.hypot(dx, dy) || 1,
+        midX: (pts[0].x + pts[1].x) / 2 - rect.left,
+        midY: (pts[0].y + pts[1].y) / 2 - rect.top
+      };
+    }
 
     vp.addEventListener("pointerdown", e => {
-      if (e.target.closest("button")) return;
-      dragging = true;
-      vp.classList.add("dragging");
-      startX = e.clientX - tx;
-      startY = e.clientY - ty;
-      vp.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 1) {
+        if (e.target.closest("button")) {
+          isPanning = false;
+          return;
+        }
+        isPanning = true;
+        didDrag = false;
+        panStartX = e.clientX;
+        panStartY = e.clientY;
+        panOriginTx = tx;
+        panOriginTy = ty;
+        vp.classList.add("dragging");
+        try { vp.setPointerCapture(e.pointerId); } catch (_) {}
+      } else if (activePointers.size === 2) {
+        // Transition cleanly into two-finger pinch-to-zoom (even if started over a button)
+        isPanning = false;
+        didDrag = true;
+        vp.classList.add("dragging");
+        const st = getPinchState();
+        pinchStartDist = st.dist;
+        pinchStartScale = scale;
+        pinchStartMidX = st.midX;
+        pinchStartMidY = st.midY;
+        pinchOriginTx = tx;
+        pinchOriginTy = ty;
+      }
     });
+
     vp.addEventListener("pointermove", e => {
-      if (!dragging) return;
-      tx = e.clientX - startX;
-      ty = e.clientY - startY;
-      applyTransform();
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 2) {
+        const st = getPinchState();
+        const newScale = Math.max(0.24, Math.min(2.0, pinchStartScale * (st.dist / pinchStartDist)));
+        const ratio = newScale / pinchStartScale;
+        tx = st.midX - (pinchStartMidX - pinchOriginTx) * ratio;
+        ty = st.midY - (pinchStartMidY - pinchOriginTy) * ratio;
+        scale = newScale;
+        applyTransform();
+      } else if (activePointers.size === 1 && isPanning) {
+        const dx = e.clientX - panStartX;
+        const dy = e.clientY - panStartY;
+        if (Math.hypot(dx, dy) > 4) didDrag = true;
+        tx = panOriginTx + dx;
+        ty = panOriginTy + dy;
+        applyTransform();
+      }
     });
-    vp.addEventListener("pointerup", () => {
-      dragging = false;
-      vp.classList.remove("dragging");
-    });
+
+    function endPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 1) {
+        // Seamlessly resume single-finger pan from remaining finger
+        const rem = Array.from(activePointers.values())[0];
+        isPanning = true;
+        panStartX = rem.x;
+        panStartY = rem.y;
+        panOriginTx = tx;
+        panOriginTy = ty;
+      } else if (activePointers.size === 0) {
+        isPanning = false;
+        vp.classList.remove("dragging");
+      }
+    }
+    vp.addEventListener("pointerup", endPointer);
+    vp.addEventListener("pointercancel", endPointer);
+
+    // Prevent Safari iOS gesture zoom from hijacking the page inside the tree viewport
+    vp.addEventListener("gesturestart", e => e.preventDefault());
+    vp.addEventListener("gesturechange", e => e.preventDefault());
+
     vp.addEventListener("wheel", e => {
       e.preventDefault();
       const rect = vp.getBoundingClientRect();
       const mx = e.clientX - rect.left, my = e.clientY - rect.top;
       const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      const newScale = Math.max(0.28, Math.min(1.8, scale * factor));
+      const newScale = Math.max(0.24, Math.min(2.0, scale * factor));
       tx = mx - (mx - tx) * (newScale / scale);
       ty = my - (my - ty) * (newScale / scale);
       scale = newScale;
       applyTransform();
     }, { passive: false });
 
-    window.addEventListener("resize", fitAll);
+    // Only refit on horizontal width changes so mobile URL-bar scroll collapse doesn't reset zoom
+    let lastWinW = window.innerWidth;
+    window.addEventListener("resize", () => {
+      if (window.innerWidth !== lastWinW) {
+        lastWinW = window.innerWidth;
+        fitAll();
+      }
+    });
 
     initChrome();
     computeLayout();
