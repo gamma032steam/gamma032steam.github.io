@@ -63,8 +63,24 @@
         <h1 id="header-title" class="text-lg sm:text-xl font-bold mt-0.5 text-[var(--foreground)]"></h1>
       </div>
 
-      <!-- Toolbar -->
-      <div id="toolbar" class="flex flex-wrap items-center gap-2 text-xs"></div>
+      <!-- Search & Toolbar -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <div id="search-box" class="relative w-full sm:w-64">
+          <input id="tree-search" type="text" autocomplete="off"
+            placeholder="Search name, 中文, place, ship, year..."
+            oninput="onSearchInput(this.value)"
+            onfocus="onSearchFocus()"
+            onkeydown="onSearchKeyDown(event)"
+            class="w-full pl-3 pr-7 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          <button id="tree-search-clear" type="button" onclick="clearSearch()"
+            class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer font-bold"
+            title="Clear search">✕</button>
+          <div id="search-results"
+            class="hidden absolute left-0 right-0 sm:w-80 sm:right-0 sm:left-auto top-full mt-1 z-40 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl max-h-80 overflow-y-auto divide-y divide-[var(--border)]">
+          </div>
+        </div>
+        <div id="toolbar" class="flex flex-wrap items-center gap-2 text-xs"></div>
+      </div>
     </header>
 
     <!-- Legend -->
@@ -143,6 +159,10 @@
     let collapsedIds = new Set(APP_CONFIG.defaultCollapsed || []);
     let selectedId = APP_CONFIG.defaultSelected;
     let openSources = new Set();
+    let searchQuery = "";
+    let searchResults = [];
+    let searchMatchIds = new Set();
+    let searchActiveIdx = -1;
     let positions = {};
     let totalW = 1200;
     let totalH = 720;
@@ -487,9 +507,14 @@
         else if (p.direct) cls = "border-[var(--primary)] bg-[var(--background)] text-[var(--foreground)]";
         else if (p.migrated) cls = "border-[var(--chart-2)] bg-[var(--background)] text-[var(--foreground)]";
 
+        const isSearchActive = searchQuery.length > 0;
+        const isSearchMatch = isSearchActive && searchMatchIds.has(id);
+        const dimCls = isSearchActive && !isSearchMatch && !isSelected ? "opacity-35" : "";
         const ring = isSelected
           ? "ring-2 ring-offset-2 ring-[var(--chart-1)] ring-offset-[var(--card)]"
-          : onActivePath ? "ring-2 ring-[var(--chart-1)]" : "";
+          : isSearchMatch
+            ? "ring-2 ring-offset-1 ring-[var(--primary)] ring-offset-[var(--card)]"
+            : onActivePath ? "ring-2 ring-[var(--chart-1)]" : "";
         const subCls = (IS_MATTHEW && p.isSelf) ? "opacity-90" : "text-[var(--muted-foreground)]";
 
         const pillPosStyle = orientation === "horizontal"
@@ -509,7 +534,7 @@
         ` : '';
 
         return `
-          <div style="left:${x}px; top:${y}px; width:${nw}px; height:${nh}px;" class="tree-node absolute">
+          <div style="left:${x}px; top:${y}px; width:${nw}px; height:${nh}px;" class="tree-node absolute ${dimCls}">
             <button onclick="selectPerson('${id}')"
               class="w-full h-full text-left rounded-lg border-2 ${cls} ${ring} px-2 py-1 flex flex-col justify-between cursor-pointer shadow-sm overflow-hidden">
               <div class="text-[11px] font-bold truncate leading-tight">${p.en || p.cn}</div>
@@ -600,7 +625,171 @@
       `).join('');
     }
 
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function makeSnippet(text, qLower) {
+      const lower = text.toLowerCase();
+      const idx = lower.indexOf(qLower);
+      if (idx === -1) return text.slice(0, 90);
+      const start = Math.max(0, idx - 28);
+      const end = Math.min(text.length, idx + qLower.length + 52);
+      return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+    }
+
+    function computeSearchResults(raw) {
+      const q = (raw || "").trim().toLowerCase();
+      if (!q) return [];
+      const hits = [];
+      Object.values(PEOPLE).forEach(p => {
+        const spouse = p.spouse || (IS_MATTHEW ? p.spouseModern : "") || "";
+        const relLabel = (IS_MATTHEW ? p.relMatthew : p.relNeutral) || "";
+        const genStr = `gen ${p.gen} ${p.genCn || ""}`;
+        const nameFields = [p.en || "", p.cn || "", spouse].join(" ").toLowerCase();
+        const metaFields = [genStr, p.badge || "", relLabel].join(" ").toLowerCase();
+
+        if (nameFields.includes(q)) {
+          hits.push({ id: p.id, rank: 0, gen: p.gen, snippet: relLabel.split(" (")[0] });
+          return;
+        }
+        if (metaFields.includes(q)) {
+          hits.push({ id: p.id, rank: 1, gen: p.gen, snippet: p.badge || relLabel.split(" (")[0] });
+          return;
+        }
+        for (const f of (p.facts || [])) {
+          if ((f.text || "").toLowerCase().includes(q)) {
+            hits.push({ id: p.id, rank: 2, gen: p.gen, snippet: makeSnippet(f.text, q) });
+            return;
+          }
+          const src = SOURCES[f.src];
+          if (src && ((src.title || "").toLowerCase().includes(q) || (src.detail || "").toLowerCase().includes(q))) {
+            const matchedText = (src.title || "").toLowerCase().includes(q) ? src.title : makeSnippet(src.detail, q);
+            hits.push({ id: p.id, rank: 3, gen: p.gen, snippet: "Source: " + matchedText });
+            return;
+          }
+        }
+      });
+      hits.sort((a, b) => a.rank - b.rank || a.gen - b.gen);
+      return hits;
+    }
+
+    function renderSearchDropdown() {
+      const box = document.getElementById("search-results");
+      if (!searchQuery) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+      if (searchResults.length === 0) {
+        box.innerHTML = `<div class="px-3 py-3 text-xs text-[var(--muted-foreground)] text-center">No matches for "${escapeHtml(searchQuery)}".</div>`;
+        box.classList.remove("hidden");
+        return;
+      }
+      box.innerHTML = `
+        <div class="px-3 py-1.5 text-[11px] font-medium text-[var(--muted-foreground)] bg-[var(--background)]">
+          ${searchResults.length} ${searchResults.length === 1 ? 'match' : 'matches'}
+        </div>
+        ${searchResults.map((r, idx) => {
+          const p = PEOPLE[r.id];
+          const isActive = idx === searchActiveIdx;
+          const hiddenNote = !positions[r.id] ? ' · collapsed' : '';
+          return `
+            <button type="button" onmousedown="pickSearchResult('${r.id}', event)"
+              class="w-full text-left px-3 py-2 cursor-pointer transition ${isActive ? 'bg-[var(--background)]' : 'hover:bg-[var(--background)]'}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-[var(--foreground)] truncate">${escapeHtml(p.en || p.cn)}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] shrink-0">Gen ${p.gen}${hiddenNote}</span>
+              </div>
+              <div class="text-[11px] text-[var(--muted-foreground)] truncate">${escapeHtml(p.cn)}${r.snippet ? ' · ' + escapeHtml(r.snippet) : ''}</div>
+            </button>
+          `;
+        }).join('')}
+      `;
+      box.classList.remove("hidden");
+    }
+
+    function onSearchInput(val) {
+      searchQuery = (val || "").trim();
+      searchResults = computeSearchResults(searchQuery);
+      searchMatchIds = new Set(searchResults.map(r => r.id));
+      searchActiveIdx = searchResults.length > 0 ? 0 : -1;
+      document.getElementById("tree-search-clear").classList.toggle("hidden", !searchQuery);
+      renderTree();
+      renderSearchDropdown();
+    }
+
+    function onSearchFocus() {
+      if (searchQuery) renderSearchDropdown();
+    }
+
+    function pickSearchResult(id, ev) {
+      if (ev) ev.preventDefault();
+      document.getElementById("search-results").classList.add("hidden");
+      focusNode(id, Math.max(scale, 0.95));
+    }
+
+    function clearSearch() {
+      searchQuery = "";
+      searchResults = [];
+      searchMatchIds = new Set();
+      searchActiveIdx = -1;
+      const inp = document.getElementById("tree-search");
+      if (inp) inp.value = "";
+      document.getElementById("tree-search-clear").classList.add("hidden");
+      document.getElementById("search-results").classList.add("hidden");
+      renderTree();
+    }
+
+    function onSearchKeyDown(e) {
+      if (e.key === "ArrowDown") {
+        if (!searchResults.length) return;
+        e.preventDefault();
+        searchActiveIdx = (searchActiveIdx + 1) % searchResults.length;
+        renderSearchDropdown();
+      } else if (e.key === "ArrowUp") {
+        if (!searchResults.length) return;
+        e.preventDefault();
+        searchActiveIdx = (searchActiveIdx - 1 + searchResults.length) % searchResults.length;
+        renderSearchDropdown();
+      } else if (e.key === "Enter") {
+        if (searchResults.length > 0) {
+          e.preventDefault();
+          const pick = searchResults[Math.max(0, searchActiveIdx)];
+          pickSearchResult(pick.id);
+        }
+      } else if (e.key === "Escape") {
+        const box = document.getElementById("search-results");
+        if (!box.classList.contains("hidden")) {
+          box.classList.add("hidden");
+        } else if (searchQuery) {
+          clearSearch();
+        }
+        document.getElementById("tree-search").blur();
+      }
+    }
+
+    document.addEventListener("click", e => {
+      const box = document.getElementById("search-box");
+      if (box && !box.contains(e.target)) {
+        const res = document.getElementById("search-results");
+        if (res) res.classList.add("hidden");
+      }
+    });
+
     window.addEventListener("keydown", e => {
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+        if (tag !== "input" && tag !== "textarea") {
+          e.preventDefault();
+          const inp = document.getElementById("tree-search");
+          if (inp) { inp.focus(); inp.select(); }
+        }
+      }
       if (e.key === "Escape") {
         closeLightbox();
         closeDocsModal();
