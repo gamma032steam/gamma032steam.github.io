@@ -7,33 +7,33 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root {
-      --background: #f8fafc;
+      --background: #f4f5f7;
       --card: #ffffff;
-      --border: #cbd5e1;
-      --foreground: #0f172a;
-      --muted-foreground: #475569;
-      --primary: #2563eb;
+      --border: #d5dbe3;
+      --foreground: #111827;
+      --muted-foreground: #526071;
+      --primary: #1d4ed8;
       --primary-foreground: #ffffff;
-      --chart-1: #ea580c;
-      --chart-2: #d97706;
-      --link: #2563eb;
-      --success: #059669;
-      --warning: #d97706;
+      --chart-1: #1d4ed8;
+      --chart-2: #64748b;
+      --link: #1d4ed8;
+      --success: #0f766e;
+      --warning: #b45309;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --background: #0f172a;
-        --card: #1e293b;
-        --border: #334155;
+        --background: #0d131f;
+        --card: #161f30;
+        --border: #2a374f;
         --foreground: #f1f5f9;
         --muted-foreground: #94a3b8;
         --primary: #3b82f6;
         --primary-foreground: #ffffff;
-        --chart-1: #fb923c;
-        --chart-2: #f59e0b;
+        --chart-1: #60a5fa;
+        --chart-2: #94a3b8;
         --link: #60a5fa;
-        --success: #10b981;
-        --warning: #f59e0b;
+        --success: #14b8a6;
+        --warning: #d97706;
       }
     }
   </style>
@@ -42,15 +42,82 @@
       touch-action: none;
       cursor: grab;
       user-select: none;
+      background-color: var(--background);
+      background-image: radial-gradient(color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px);
+      background-size: 20px 20px;
     }
     #viewport.dragging {
       cursor: grabbing;
     }
     .tree-node {
-      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease, opacity 0.15s ease;
+      transition: transform 0.14s ease, opacity 0.16s ease;
     }
     .tree-node:hover {
-      z-index: 30;
+      z-index: 25;
+    }
+    .tree-node.is-selected {
+      z-index: 35;
+    }
+    .node-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      color: var(--foreground);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+      transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+    }
+    .node-card:hover {
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.09);
+    }
+    .node-direct {
+      border-left-width: 3.5px;
+      border-left-color: var(--primary);
+    }
+    .node-inferred {
+      border-style: dashed;
+    }
+    .node-on-path {
+      background: color-mix(in srgb, var(--primary) 8%, var(--card));
+      border-color: var(--primary);
+      box-shadow: 0 2px 6px color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .node-selected {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-foreground);
+      box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--primary), 0 8px 20px color-mix(in srgb, var(--primary) 26%, transparent);
+    }
+    .node-selected:hover {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--primary), 0 10px 24px color-mix(in srgb, var(--primary) 32%, transparent);
+    }
+    .node-search-match {
+      box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--success);
+    }
+    .node-sub {
+      color: var(--muted-foreground);
+    }
+    .node-selected .node-sub {
+      color: var(--primary-foreground);
+      opacity: 0.88;
+    }
+    .node-tag {
+      background: var(--background);
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+    .node-selected .node-tag {
+      background: rgba(255, 255, 255, 0.18);
+      color: var(--primary-foreground);
+      border-color: rgba(255, 255, 255, 0.32);
+    }
+    .collapse-pill {
+      opacity: 0.65;
+      transition: opacity 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+    }
+    .tree-node:hover .collapse-pill,
+    .collapse-pill.is-collapsed {
+      opacity: 1;
     }
   </style>
 </head>
@@ -153,8 +220,8 @@
     Object.entries(CHILDREN).forEach(([pid, kids]) => kids.forEach(k => PARENT_OF[k] = pid));
 
     // Layout geometry per orientation
-    const H_NODE_W = 162, H_NODE_H = 60, H_COL_W = 204, H_GAP_Y = 10, H_SUBTREE_GAP_Y = 16, H_PAD_LEFT = 24, H_PAD_TOP = 54;
-    const V_NODE_W = 158, V_NODE_H = 68, V_GAP_X = 12, V_SUBTREE_GAP_X = 18, V_ROW_H = 112, V_PAD_LEFT = 98, V_PAD_TOP = 28;
+    const H_NODE_W = 172, H_NODE_H = 64, H_COL_W = 216, H_GAP_Y = 12, H_SUBTREE_GAP_Y = 18, H_PAD_LEFT = 24, H_PAD_TOP = 54;
+    const V_NODE_W = 166, V_NODE_H = 70, V_GAP_X = 14, V_SUBTREE_GAP_X = 20, V_ROW_H = 118, V_PAD_LEFT = 98, V_PAD_TOP = 28;
 
     let orientation = APP_CONFIG.defaultOrientation || "horizontal";
     let collapsedIds = new Set(APP_CONFIG.defaultCollapsed || []);
@@ -233,13 +300,15 @@
       renderToolbar();
 
       document.getElementById("legend").innerHTML = IS_MATTHEW ? `
-        <div class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-[var(--primary)]"></span><span>Matthew's direct line</span></div>
-        <div class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-[var(--chart-1)]"></span><span>Active connection path to Matthew</span></div>
-        <span>• Drag to pan · Pinch or scroll to zoom · Use − / +N pills to collapse or expand branches</span>
+        <div class="flex items-center gap-1.5"><span class="inline-block w-3.5 h-2.5 rounded-sm bg-[var(--primary)]"></span><span>Selected person</span></div>
+        <div class="flex items-center gap-1.5"><span class="inline-block w-3.5 h-2.5 rounded-sm bg-[var(--card)] border border-[var(--border)] border-l-[3px] border-l-[var(--primary)]"></span><span>Matthew's direct line</span></div>
+        <div class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 rounded bg-[var(--primary)]"></span><span>Active connection path</span></div>
+        <span>• Drag to pan · Pinch or scroll to zoom · Use − / +N pills to collapse branches</span>
       ` : `
-        <div class="flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full bg-[var(--primary)]"></span><span>沧道 (Ting Wai) branch</span></div>
-        <div class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-[var(--chart-1)]"></span><span>Active lineage path (selected → Gen ${MIN_GEN})</span></div>
-        <span>• Drag to pan · Pinch or scroll to zoom · Use − / +N pills to collapse or expand branches</span>
+        <div class="flex items-center gap-1.5"><span class="inline-block w-3.5 h-2.5 rounded-sm bg-[var(--primary)]"></span><span>Selected person</span></div>
+        <div class="flex items-center gap-1.5"><span class="inline-block w-3.5 h-2.5 rounded-sm bg-[var(--card)] border border-[var(--border)] border-l-[3px] border-l-[var(--primary)]"></span><span>沧道 (Ting Wai) branch</span></div>
+        <div class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 rounded bg-[var(--primary)]"></span><span>Active lineage path (selected → Gen ${MIN_GEN})</span></div>
+        <span>• Drag to pan · Pinch or scroll to zoom · Use − / +N pills to collapse branches</span>
       `;
     }
 
@@ -458,6 +527,7 @@
         });
       }
 
+      const hasActivePath = activeEdges.size > 0 && (!IS_MATTHEW || selectedId !== "I032");
       const normalEdges = [], directEdges = [], highlightEdges = [];
       Object.keys(positions).forEach(pid => {
         const pPos = positions[pid];
@@ -468,21 +538,31 @@
           if (orientation === "horizontal") {
             const x1 = pPos.x, y1 = pPos.y + nh / 2;
             const x2 = cPos.x + nw, y2 = cPos.y + nh / 2;
-            const midX = x2 + (x1 - x2) * 0.5;
-            d = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+            const dx = x1 - x2;
+            const c1x = x1 - dx * 0.48;
+            const c2x = x2 + dx * 0.48;
+            d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
           } else {
             const x1 = pPos.x + nw / 2, y1 = pPos.y;
             const x2 = cPos.x + nw / 2, y2 = cPos.y + nh;
-            const midY = y2 + (y1 - y2) * 0.5;
-            d = `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+            const dy = y1 - y2;
+            const c1y = y1 - dy * 0.48;
+            const c2y = y2 + dy * 0.48;
+            d = `M ${x1} ${y1} C ${x1} ${c1y}, ${x2} ${c2y}, ${x2} ${y2}`;
           }
           const isActive = activeEdges.has(pid + "-" + cid) && (!IS_MATTHEW || selectedId !== "I032");
           const isDirect = PEOPLE[pid].direct && PEOPLE[cid].direct;
-          const dashed = PEOPLE[pid].inferred ? 'stroke-dasharray="6 4"' : '';
+          const dashed = PEOPLE[pid].inferred ? 'stroke-dasharray="5 4"' : '';
 
-          if (isActive) highlightEdges.push(`<path d="${d}" fill="none" stroke="var(--chart-1)" stroke-width="3.5" ${dashed} stroke-linecap="round" stroke-linejoin="round" />`);
-          else if (isDirect) directEdges.push(`<path d="${d}" fill="none" stroke="var(--primary)" stroke-width="2.5" ${dashed} stroke-linecap="round" stroke-linejoin="round" />`);
-          else normalEdges.push(`<path d="${d}" fill="none" stroke="var(--border)" stroke-width="1.75" ${dashed} stroke-linecap="round" stroke-linejoin="round" />`);
+          if (isActive) {
+            highlightEdges.push(`<path d="${d}" fill="none" stroke="var(--primary)" stroke-width="2.75" ${dashed} stroke-linecap="round" />`);
+          } else if (isDirect) {
+            const op = hasActivePath ? "0.28" : "0.48";
+            directEdges.push(`<path d="${d}" fill="none" stroke="var(--primary)" stroke-width="1.6" opacity="${op}" ${dashed} stroke-linecap="round" />`);
+          } else {
+            const op = hasActivePath ? "0.38" : "0.68";
+            normalEdges.push(`<path d="${d}" fill="none" stroke="var(--border)" stroke-width="1.35" opacity="${op}" ${dashed} stroke-linecap="round" />`);
+          }
         });
       });
       svg.innerHTML = svgParts.concat(normalEdges, directEdges, highlightEdges).join("");
@@ -495,55 +575,57 @@
         const p = PEOPLE[id];
         const { x, y } = positions[id];
         const isSelected = id === selectedId;
-        const onActivePath = activeNodes.has(id) && (!IS_MATTHEW || selectedId !== "I032");
+        const onActivePath = activeNodes.has(id) && !isSelected && (!IS_MATTHEW || selectedId !== "I032");
         const relLabel = IS_MATTHEW ? p.relMatthew : p.relNeutral;
         const spouse = p.spouse || (IS_MATTHEW ? p.spouseModern : "");
         const allKids = getAllChildren(id);
         const isCollapsed = collapsedIds.has(id);
         const hiddenDesc = isCollapsed ? countAllDescendants(id) : 0;
 
-        let cls = "border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]";
-        if (IS_MATTHEW && p.isSelf) cls = "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]";
-        else if (p.inferred) cls = "border-dashed border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)]";
-        else if (p.direct) cls = "border-[var(--primary)] bg-[var(--background)] text-[var(--foreground)]";
-        else if (p.migrated) cls = "border-[var(--chart-2)] bg-[var(--background)] text-[var(--foreground)]";
-
         const isSearchActive = searchQuery.length > 0;
         const isSearchMatch = isSearchActive && searchMatchIds.has(id);
-        const dimCls = isSearchActive && !isSearchMatch && !isSelected ? "opacity-35" : "";
-        const ring = isSelected
-          ? "ring-2 ring-offset-2 ring-[var(--chart-1)] ring-offset-[var(--card)]"
-          : isSearchMatch
-            ? "ring-2 ring-offset-1 ring-[var(--primary)] ring-offset-[var(--card)]"
-            : onActivePath ? "ring-2 ring-[var(--chart-1)]" : "";
-        const subCls = (IS_MATTHEW && p.isSelf) ? "opacity-90" : "text-[var(--muted-foreground)]";
+        const dimCls = isSearchActive && !isSearchMatch && !isSelected ? "opacity-30" : "";
+
+        const cardClasses = ["node-card"];
+        if (p.direct && !isSelected) cardClasses.push("node-direct");
+        if (p.inferred) cardClasses.push("node-inferred");
+        if (isSelected) cardClasses.push("node-selected");
+        else if (onActivePath) cardClasses.push("node-on-path");
+        if (isSearchMatch && !isSelected) cardClasses.push("node-search-match");
 
         const pillPosStyle = orientation === "horizontal"
-          ? "left:-13px; top:50%; transform:translateY(-50%);"
+          ? "left:-12px; top:50%; transform:translateY(-50%);"
           : "top:-11px; left:50%; transform:translateX(-50%);";
         const collapseBtn = allKids.length > 0 ? `
           <span role="button" tabindex="0" onclick="toggleCollapse('${id}', event)"
             title="${isCollapsed ? 'Expand ' + hiddenDesc + ' descendants' : 'Collapse branch'}"
             style="${pillPosStyle}"
-            class="absolute z-20 px-1.5 h-5 min-w-[20px] rounded-full text-[10px] font-bold flex items-center justify-center cursor-pointer shadow-sm transition ${
+            class="collapse-pill ${isCollapsed ? 'is-collapsed' : ''} absolute z-20 px-1.5 h-5 min-w-[20px] rounded-full text-[10px] font-semibold flex items-center justify-center cursor-pointer shadow-sm ${
               isCollapsed
-                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border border-[var(--primary)]'
+                ? 'bg-[var(--card)] text-[var(--primary)] border-2 border-[var(--primary)]'
                 : 'bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--foreground)]'
             }">
             ${isCollapsed ? '+' + hiddenDesc : '−'}
           </span>
         ` : '';
 
+        const selfTag = (IS_MATTHEW && p.isSelf)
+          ? `<span class="node-tag text-[9px] font-semibold px-1.5 py-0 rounded-full shrink-0">You</span>`
+          : '';
+        const footerHtml = p.badge
+          ? `<div class="node-tag text-[10px] px-1.5 py-0 rounded font-medium truncate w-fit max-w-full leading-snug">${p.badge}</div>`
+          : `<div class="node-sub text-[10px] truncate leading-snug">${relLabel.split(' (')[0]}</div>`;
+
         return `
-          <div style="left:${x}px; top:${y}px; width:${nw}px; height:${nh}px;" class="tree-node absolute ${dimCls}">
+          <div style="left:${x}px; top:${y}px; width:${nw}px; height:${nh}px;" class="tree-node absolute ${isSelected ? 'is-selected' : ''} ${dimCls}">
             <button onclick="selectPerson('${id}')"
-              class="w-full h-full text-left rounded-lg border-2 ${cls} ${ring} px-2 py-1 flex flex-col justify-between cursor-pointer shadow-sm overflow-hidden">
-              <div class="text-[11px] font-bold truncate leading-tight">${p.en || p.cn}</div>
-              <div class="text-[11px] ${subCls} truncate leading-tight">${p.cn}${spouse ? ' & ' + spouse.split(' ')[0] : ''}</div>
-              ${p.badge
-                ? `<div class="text-[10px] px-1.5 py-0 rounded bg-[var(--chart-2)] text-[var(--primary-foreground)] font-medium truncate w-fit max-w-full leading-snug">${p.badge}</div>`
-                : `<div class="text-[10px] ${(IS_MATTHEW && p.isSelf) ? 'font-semibold' : 'text-[var(--muted-foreground)]'} truncate leading-snug">${(IS_MATTHEW && p.isSelf) ? '★ You (Gen 26)' : relLabel.split(' (')[0]}</div>`
-              }
+              class="${cardClasses.join(' ')} w-full h-full text-left rounded-lg px-2.5 py-1.5 flex flex-col justify-between cursor-pointer overflow-hidden">
+              <div class="flex items-center justify-between gap-1 min-w-0">
+                <span class="text-[11.5px] font-semibold truncate leading-tight">${p.en || p.cn}</span>
+                ${selfTag}
+              </div>
+              <div class="node-sub text-[11px] truncate leading-tight">${p.cn}${spouse ? ' & ' + spouse.split(' ')[0] : ''}</div>
+              ${footerHtml}
             </button>
             ${collapseBtn}
           </div>
@@ -607,7 +689,7 @@
               <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div class="min-w-0 space-y-0.5">
                   <div class="flex items-center gap-1.5">
-                    <span class="px-1.5 py-0.5 rounded font-semibold text-[10px] uppercase shrink-0 ${doc.kind === 'pdf' ? 'bg-[var(--chart-1)] text-[var(--primary-foreground)]' : 'bg-[var(--primary)] text-[var(--primary-foreground)]'}">${doc.kind === 'pdf' ? 'PDF' : 'SCAN'}</span>
+                    <span class="px-1.5 py-0.5 rounded font-semibold text-[10px] uppercase shrink-0 ${doc.kind === 'pdf' ? 'bg-[var(--foreground)] text-[var(--background)]' : 'bg-[var(--primary)] text-[var(--primary-foreground)]'}">${doc.kind === 'pdf' ? 'PDF' : 'SCAN'}</span>
                     <span class="font-semibold text-[var(--foreground)] break-words">${doc.label}</span>
                   </div>
                   <div class="text-[11px] text-[var(--muted-foreground)] flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -836,23 +918,23 @@
             <div class="text-xs font-semibold text-[var(--primary)]">${relLabel}</div>
             <h2 class="text-lg font-bold mt-0.5">${p.en || p.cn}</h2>
             <div class="text-xs text-[var(--muted-foreground)]">${p.cn} · ${p.genCn} (Gen ${p.gen})${spouse ? ' · Spouse: ' + spouse : ''}</div>
-            ${p.badge ? `<div class="mt-1.5 inline-block text-xs px-2 py-0.5 rounded bg-[var(--chart-2)] text-[var(--primary-foreground)] font-medium">${p.badge}</div>` : ''}
+            ${p.badge ? `<div class="mt-1.5 inline-block text-xs px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] font-medium">${p.badge}</div>` : ''}
           </div>
 
-          <div class="rounded-lg border border-[var(--primary)] bg-[var(--background)] p-3 space-y-2">
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
             <div class="text-xs font-semibold text-[var(--primary)] uppercase tracking-wider">${IS_MATTHEW ? 'Connection to Matthew (You)' : `Lineage Path (Selected → Gen ${MIN_GEN})`}</div>
             <p class="text-xs text-[var(--foreground)] leading-relaxed">${explanation}</p>
             ${path.length > 1 ? `
               <div class="pt-1 flex flex-wrap items-center gap-1 text-xs">
                 ${path.map((nodeId, idx) => {
                   const isTarget = nodeId === p.id;
-                  const isAnchor = IS_MATTHEW ? nodeId === "I032" : nodeId === p.id;
-                  const cls = isAnchor
+                  const isHome = IS_MATTHEW && nodeId === "I032";
+                  const cls = isTarget
                     ? "bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold"
-                    : isTarget
-                      ? "border border-[var(--primary)] text-[var(--foreground)] font-semibold"
-                      : "bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]";
-                  return `<button onclick="focusNode('${nodeId}')" class="px-1.5 py-0.5 rounded ${cls} cursor-pointer hover:opacity-80">${shortLabel(nodeId)}</button>`
+                    : isHome
+                      ? "border border-[var(--primary)] bg-[var(--card)] text-[var(--foreground)] font-semibold"
+                      : "bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)]";
+                  return `<button onclick="focusNode('${nodeId}')" class="px-1.5 py-0.5 rounded ${cls} cursor-pointer transition">${shortLabel(nodeId)}</button>`
                     + (idx < path.length - 1 ? `<span class="text-[var(--muted-foreground)]">→</span>` : '');
                 }).join('')}
               </div>
@@ -948,7 +1030,7 @@
                                     <a href="${doc.href}" target="_blank" rel="noopener noreferrer"
                                       class="flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition text-xs group">
                                       <span class="flex items-center gap-1.5 min-w-0">
-                                        <span class="px-1.5 py-0.5 rounded font-semibold text-[10px] uppercase shrink-0 ${doc.kind === 'pdf' ? 'bg-[var(--chart-1)] text-[var(--primary-foreground)]' : 'bg-[var(--primary)] text-[var(--primary-foreground)]'}">${doc.kind === 'pdf' ? 'PDF' : 'SCAN'}</span>
+                                        <span class="px-1.5 py-0.5 rounded font-semibold text-[10px] uppercase shrink-0 ${doc.kind === 'pdf' ? 'bg-[var(--foreground)] text-[var(--background)]' : 'bg-[var(--primary)] text-[var(--primary-foreground)]'}">${doc.kind === 'pdf' ? 'PDF' : 'SCAN'}</span>
                                         <span class="truncate text-[var(--foreground)] group-hover:text-[var(--link)] font-medium">${doc.label}</span>
                                       </span>
                                       <span class="text-[var(--muted-foreground)] shrink-0 whitespace-nowrap">${doc.size} ↗</span>
